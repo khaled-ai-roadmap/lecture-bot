@@ -1,0 +1,50 @@
+name: bot2
+# Runs the Telegram bot on a free public-repo runner. Telegram holds updates for
+# 24 h, so a gap between runs only delays a reply; it never loses a message.
+on:
+  schedule:
+    - cron: "5 * * * *"
+  workflow_dispatch:
+concurrency:
+  group: bot2
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - name: ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: python deps
+        run: python3 -m pip install --quiet --break-system-packages requests || python3 -m pip install --quiet --user requests
+      - name: unpack
+        run: |
+          python3 - <<'EOF'
+          import glob, zipfile
+          found = [f for f in glob.glob("*.zip") if "payload" in f]
+          print("zips:", found)
+          for f in found:
+              zipfile.ZipFile(f).extractall(".")
+          print("unpacked ok")
+          EOF
+      - name: config check
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          python3 - <<'EOF'
+          import os, re
+          t = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+          g = os.environ.get("GROQ_API_KEY", "")
+          print("token_len", len(t), "token_shape", bool(re.match(r"^\d{6,}:[A-Za-z0-9_-]{30,}$", t)), "has_colon", ":" in t)
+          print("groq_len", len(g), "groq_prefix_ok", g.startswith("gsk_"))
+          EOF
+      - name: run
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          ASR_CHAIN: groq
+          LLM_CHAIN: groq,pollinations
+          DATA_DIR: /tmp/lecture-bot
+        run: timeout 20400 python3 bot.py || true
