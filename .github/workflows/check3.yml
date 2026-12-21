@@ -1,0 +1,24 @@
+name: check3
+# Prints only the SHAPE of the bot token: length, whether it contains a colon,
+# whether every character is a digit, whether it has whitespace. Never the value.
+on:
+  workflow_dispatch:
+jobs:
+  check3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: token shape
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          python3 - <<'EOF'
+          import os
+          t = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+          g = os.environ.get("GROQ_API_KEY", "")
+          print("SHAPE len", len(t), "has_colon", ":" in t, "all_digits", t.isdigit(),
+                "leading_digits", len(t.split(":")[0]) if t else 0, "has_ws", any(c.isspace() for c in t),
+                "has_letters", any(c.isalpha() for c in t))
+          print("GROQ len", len(g))
+          EOF
