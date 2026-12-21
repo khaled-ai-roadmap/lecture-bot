@@ -1,0 +1,26 @@
+name: check2
+# Verifies the committed .env model settings end to end: real ASR + real LLM
+# on the bundled Arabic sample. No bot token needed.
+on:
+  workflow_dispatch:
+jobs:
+  check2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: python deps
+        run: python3 -m pip install --quiet --break-system-packages requests || python3 -m pip install --quiet --user requests
+      - name: unpack
+        run: python3 -c "import zipfile; zipfile.ZipFile('payload.zip').extractall('.')"
+      - name: selftest
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          DATA_DIR: /tmp/lecture-bot
+          SELFTEST: "1"
+          LOG_LEVEL: INFO
+        run: |
+          python3 -c "import os,sys; sys.path.insert(0,'.'); from app import config; print('CFG', config.LLM_MODEL, config.POLLINATIONS_MODEL, config.ASR_CHAIN, config.LLM_CHAIN)"
+          python3 bot.py
