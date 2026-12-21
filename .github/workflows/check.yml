@@ -1,0 +1,34 @@
+name: check
+# Prints the Groq model ids available to this key, then runs the real pipeline
+# (Groq whisper-large-v3 + a free text model) on the bundled Arabic sample.
+on:
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - name: python deps
+        run: python3 -m pip install --quiet --break-system-packages requests || python3 -m pip install --quiet --user requests
+      - name: unpack
+        run: python3 -c "import zipfile; zipfile.ZipFile('payload.zip').extractall('.')"
+      - name: groq models
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          curl -sS https://api.groq.com/openai/v1/models -H "Authorization: Bearer $GROQ_API_KEY" -o /tmp/models.json
+          python3 -c "import json; d=json.load(open('/tmp/models.json')); print('GROQ_MODELS', sorted(m['id'] for m in d.get('data',[])))"
+      - name: selftest
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          ASR_CHAIN: groq
+          LLM_CHAIN: groq,pollinations
+          LLM_MODEL: openai/gpt-oss-120b
+          POLLINATIONS_MODEL: openai-fast
+          DATA_DIR: /tmp/lecture-bot
+          SELFTEST: "1"
+          LOG_LEVEL: INFO
+        run: python3 bot.py
