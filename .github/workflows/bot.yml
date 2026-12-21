@@ -17,7 +17,7 @@ jobs:
       - name: ffmpeg
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - name: python deps
-        run: python3 -m pip install --quiet requests
+        run: python3 -m pip install --quiet --break-system-packages requests || python3 -m pip install --quiet --user requests
       - name: unpack
         run: python3 -c "import zipfile; zipfile.ZipFile('payload.zip').extractall('.')"
       - name: run
