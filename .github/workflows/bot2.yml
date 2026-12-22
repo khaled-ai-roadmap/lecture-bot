@@ -2,9 +2,12 @@ name: bot2
 # Runs the Telegram bot on a free public-repo runner. Telegram holds updates for
 # 24 h, so a gap between runs only delays a reply; it never loses a message.
 on:
-  schedule:
-    - cron: "5 * * * *"
   workflow_dispatch:
+  # The hourly cron goes back on once a valid bot token is in the repo secret and
+  # one run has printed "connected as @Faragaly_bot". Until then a red run every
+  # hour would only fill the owner's inbox.
+  # schedule:
+  #   - cron: "5 * * * *"
 concurrency:
   group: bot2
   cancel-in-progress: false
@@ -20,26 +23,34 @@ jobs:
         run: python3 -m pip install --quiet --break-system-packages requests || python3 -m pip install --quiet --user requests
       - name: unpack
         run: |
-          python3 - <<'EOF'
+          python3 - <<'PY'
           import glob, zipfile
-          found = [f for f in glob.glob("*.zip") if "payload" in f]
+          found = sorted(f for f in glob.glob("*.zip") if "payload" in f)
           print("zips:", found)
-          for f in found:
-              zipfile.ZipFile(f).extractall(".")
-          print("unpacked ok")
-          EOF
+          if not found:
+              raise SystemExit("no payload zip in the repo")
+          zipfile.ZipFile(found[-1]).extractall(".")
+          print("unpacked", found[-1])
+          PY
       - name: config check
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: |
-          python3 - <<'EOF'
-          import os, re
+          python3 - <<'PY'
+          import os, re, sys
           t = os.environ.get("TELEGRAM_BOT_TOKEN", "")
           g = os.environ.get("GROQ_API_KEY", "")
-          print("token_len", len(t), "token_shape", bool(re.match(r"^\d{6,}:[A-Za-z0-9_-]{30,}$", t)), "has_colon", ":" in t)
+          ok_token = bool(re.match(r"^\d{6,}:[A-Za-z0-9_-]{30,}$", t))
+          ok_groq = g.startswith("gsk_") and len(g) > 40
+          print("token_len", len(t), "token_shape", ok_token, "has_colon", ":" in t)
           print("groq_len", len(g), "groq_prefix_ok", g.startswith("gsk_"))
-          EOF
+          if not ok_token:
+              print("::error::TELEGRAM_BOT_TOKEN is missing or not a bot token (digits:letters)")
+          if not ok_groq:
+              print("::error::GROQ_API_KEY is missing or not a Groq key")
+          sys.exit(0 if ok_token and ok_groq else 1)
+          PY
       - name: run
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -47,4 +58,12 @@ jobs:
           ASR_CHAIN: groq
           LLM_CHAIN: groq,pollinations
           DATA_DIR: /tmp/lecture-bot
-        run: timeout 20400 python3 bot.py || true
+        run: |
+          set +e
+          timeout 20400 python3 bot.py
+          code=$?
+          if [ "$code" = "124" ]; then
+            echo "::notice::run window finished (340 min); the next run carries on from here"
+            exit 0
+          fi
+          exit $code
