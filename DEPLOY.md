@@ -31,8 +31,8 @@ limits that shape the design:
 | `GROQ_API_KEY` | the Groq key (secret) |
 | `PUBLIC_URL` | `https://<service-name>.onrender.com`, no trailing slash |
 | `WEBHOOK_SECRET` | any long random string (secret); Telegram sends it back on every call |
-| `OWNER_CLAIM_CODE` | a short random code; the bot is locked until the owner sends `/claim <code>` |
-| `ALLOWED_CHAT_IDS` | leave empty at first; fill with the owner's chat id after the claim |
+| `DAILY_LECTURE_LIMIT` | `3`; lectures one chat may submit per day. The bot is public, so this is what protects the free Groq quota. `0` disables it |
+| `ALLOWED_CHAT_IDS` | leave empty for a public bot; a comma-separated list makes it private again |
 | `PORT` | `10000` (Render's default, also set in the Dockerfile) |
 | `DATA_DIR` | `/tmp/lecture-bot` |
 | `ASR_CHAIN` | `groq` |
@@ -49,11 +49,11 @@ limits that shape the design:
 3. Read the log. Success looks like:
    `connected as @Faragaly_bot (id ...)`, `ready: asr=['groq'] llm=['groq', 'pollinations']`,
    `webhook set to https://.../tg`, `webhook server on :10000`.
-4. Owner lock: the bot refuses everyone until the owner sends
-   `/claim <OWNER_CLAIM_CODE>` once. It then answers only that chat. Copy the chat
-   id from the log line `bot claimed by chat <id>`, put it in `ALLOWED_CHAT_IDS`,
-   and redeploy so the lock survives a wiped disk.
-5. Send a voice note and confirm the three buttons, then the "all three" button.
+4. The bot is public: anyone who finds it can send a lecture, and each chat gets
+   `DAILY_LECTURE_LIMIT` lectures a day. The counter lives in memory and resets at
+   midnight; a spin-down clears it early, which is acceptable because it only
+   ever gives someone a fresh allowance.
+5. Send a voice note and confirm the buttons, then the "all three" button.
 
 ## Fallbacks
 
